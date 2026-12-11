@@ -41,6 +41,7 @@ public class AppsFlyerAttribution: NSObject {
     private static let sharedInstance = AppsFlyerAttribution()
 
     private var isBridgeReady = false
+    private var isStartCompleted = false
     private var pendingRequests: [PendingRequest] = []
     /// Identity and monotonic timestamp of the last forwarded link — see `isDuplicateDelivery(_:)`.
     private var lastDelivery: (identity: String, at: TimeInterval)?
@@ -79,6 +80,15 @@ public class AppsFlyerAttribution: NSObject {
         }
     }
 
+    /// Called from `AppsflyerSdkPlugin` after `start()` completes successfully so buffered
+    /// cold-start deep links are replayed after the first session start rather than right after
+    /// `init()`.
+    func markStartCompleted(markedBy owner: AnyObject) {
+        onMain { [self] in
+            applyStartCompleted(owner: owner)
+        }
+    }
+
     /// Clears queue state when the owning Flutter engine detaches. No-op for other engines.
     func resetBridgeStateIfOwned(by owner: AnyObject) {
         onMain { [self] in
@@ -87,14 +97,36 @@ public class AppsFlyerAttribution: NSObject {
             }
             bridgeReadyOwner = nil
             isBridgeReady = false
+            isStartCompleted = false
             pendingRequests.removeAll()
             lastDelivery = nil
         }
     }
 
+    private var canDeliverDeepLinks: Bool {
+        return isBridgeReady && isStartCompleted
+    }
+
     private func applyBridgeReady(owner: AnyObject) {
         bridgeReadyOwner = owner
         isBridgeReady = true
+        if canDeliverDeepLinks {
+            flushPendingRequests()
+        }
+    }
+
+    private func applyStartCompleted(owner: AnyObject) {
+        bridgeReadyOwner = owner
+        isStartCompleted = true
+        if canDeliverDeepLinks {
+            flushPendingRequests()
+        }
+    }
+
+    private func flushPendingRequests() {
+        guard !pendingRequests.isEmpty else {
+            return
+        }
         let requests = pendingRequests
         pendingRequests.removeAll()
         requests.forEach(execute)
@@ -134,7 +166,7 @@ public class AppsFlyerAttribution: NSObject {
             if isDuplicateDelivery(request) {
                 return
             }
-            if isBridgeReady {
+            if canDeliverDeepLinks {
                 execute(request)
             } else {
                 pendingRequests.append(request)
