@@ -17,7 +17,6 @@ private let afEventChannel = "af-events"
 
 // RPC method names that need plugin-side orchestration (everything else is forwarded generically).
 private let kRpcInit = "init"
-private let kRpcStart = "start"
 private let kRpcLogAndOpenStore = "logAndOpenStore"
 private let kRpcSetPluginInfo = "setPluginInfo"
 
@@ -204,8 +203,6 @@ public class AppsflyerSdkPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 
         if kRpcInit == envelope.method {
             initFromRpc(envelope.params, result: result)
-        } else if kRpcStart == envelope.method {
-            startFromRpc(envelope.params, result: result)
         } else if kRpcLogAndOpenStore == envelope.method {
             logAndOpenStoreFromRpc(envelope.params, result: result)
         } else {
@@ -293,20 +290,6 @@ public class AppsflyerSdkPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                 return
             }
             self.runSequence(sequence, index: index + 1, completion: completion)
-        }
-    }
-
-    private func startFromRpc(_ params: NSDictionary, result: @escaping FlutterResult) {
-        executeJson(forMethod: kRpcStart, params: params) { resultObj, error in
-            guard !self.isEngineDetached else {
-                return
-            }
-            if let error = error {
-                self.deliverFlutterResult(result, error)
-                return
-            }
-            AppsFlyerAttribution.shared().markStartCompleted(markedBy: self)
-            self.deliverFlutterResult(result, resultObj?["data"])
         }
     }
 
@@ -516,12 +499,12 @@ extension AppsflyerSdkPlugin {
     public func application(_ application: UIApplication,
                             didFinishLaunchingWithOptions launchOptions: [AnyHashable: Any]) -> Bool {
         guard !launchOptions.isEmpty else {
-            return false
+            return true
         }
         // Not routed through the RPC bridge: the SDK reads only the `NSUserActivity` under
         // `UIApplicationLaunchOptionsUserActivityDictionaryKey`, which no JSON envelope can carry.
         AppsFlyerLib.shared().handleLaunchOptions(launchOptions)
-        return false
+        return true
     }
 
     // Spelled with the protocol's own Swift name (`open:`) because Objective-C selector
